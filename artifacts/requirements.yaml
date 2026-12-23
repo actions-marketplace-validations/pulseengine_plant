@@ -363,12 +363,38 @@ artifacts:
       - type: satisfies
         target: SSC-4
 
+  - id: REQ-039
+    type: requirement
+    title: the queue-trust job has only the read permissions it needs
+    status: implemented
+    release: v0.8.2
+    description: "Wherever plant guard checks the queue-trust job's shape (REQ-036, REQ-038), it shall require a permissions block on the job itself that holds pull-requests: read and at most contents: read besides. A missing block, a block on the workflow only, read-all, write-all and any other permission or value are violations. The ban on a workflow-level env shall hold for every spelling of the key by case. Owner decision 20261212T090029-309868 allowed the form only as checked."
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: satisfies
+        target: SSC-4
+
+  - id: REQ-040
+    type: requirement
+    title: plant guard refuses a workflow file that YAML readers read differently
+    status: implemented
+    release: v0.8.2
+    description: "plant guard shall report as a violation, not read past, whatever could make GitHub see another workflow than the guard does: an explicit YAML tag other than !!str on a scalar, a control character other than tab and line ends, U+0085, U+2028, U+2029, a byte order mark past the start, an expression in a mapping key, a key that is no scalar, an alias inside the node it names, and a matrix key that differs only by case from the one runs-on reads."
+    fields:
+      category: functional
+      priority: must
+    links:
+      - type: satisfies
+        target: SSC-4
+
   - id: REQ-037
     type: requirement
     title: plant relax fails a diff that relaxes a gate unless the PR body names an owner decision id
-    status: implemented
+    status: deprecated
     release: v0.8.0
-    description: "plant relax shall sort a unified diff's changed lines into relax or tighten. Relax: continue-on-error added; || true, || : or || exit 0 added in workflow, shell, make, just, YAML or TOML files; a required-contexts entry removed; a ledger entry added; a floor lowered; a ceiling raised; a required list renamed away or a file renamed onto a ledger path. It shall exit 1 when a relaxation is found unless the PR body names a D-YYYYMMDD-... id that a decision log holds as committed at the base ref (default logs decisions.yaml, DECISIONS.md, docs/decisions.md; rules key decision_logs), and on an empty diff (nothing compared); 0 otherwise; 2 when it cannot run. A YAML rules file (plant-relax.yaml, rivet-yaml) adds paths, keys and logs. The PR body is read from --body-file or PLANT_PR_BODY only. Owner decision D-20261217-relax-guard. Kill criterion: false positives above ~30% over the pilot (pulseengine.eu, sigil) mean the check is dropped or redesigned."
+    description: "Withdrawn 2026-12-19 by owner decision (card 20261219T034821-062a6b, option drop): the kill criterion was met. In a replay of 540 main commits from nine repositories, 37 of 40 flags were false (93 %); a redesign still had 23 of 26 (88 %). Missed relaxations were not measured. The command shipped in v0.8.0 and v0.8.1 and is removed after v0.8.1. Original text: plant relax shall sort a unified diff's changed lines into relax or tighten. Relax: continue-on-error added; || true, || : or || exit 0 added in workflow, shell, make, just, YAML or TOML files; a required-contexts entry removed; a ledger entry added; a floor lowered; a ceiling raised; a required list renamed away or a file renamed onto a ledger path. It shall exit 1 when a relaxation is found unless the PR body names a D-YYYYMMDD-... id that a decision log holds as committed at the base ref (default logs decisions.yaml, DECISIONS.md, docs/decisions.md; rules key decision_logs), and on an empty diff (nothing compared); 0 otherwise; 2 when it cannot run. A YAML rules file (plant-relax.yaml, rivet-yaml) adds paths, keys and logs. The PR body is read from --body-file or PLANT_PR_BODY only. Owner decision D-20261217-relax-guard. Kill criterion: false positives above ~30% over the pilot (pulseengine.eu, sigil) mean the check is dropped or redesigned."
     fields:
       category: functional
       priority: must
