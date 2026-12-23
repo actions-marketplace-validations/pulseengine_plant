@@ -408,16 +408,38 @@ artifacts:
       - type: satisfies
         target: REQ-038
 
+  - id: FEAT-023
+    type: feature
+    title: Permission check for queue-trust jobs
+    status: implemented
+    release: v0.8.2
+    description: "check_trust_permissions in src/guard.rs; planted controls queue-permission-write, queue-permission-extra, queue-permissions-missing, queue-permissions-on-workflow, queue-permissions-write-all, queue-permissions-read-all, queue-workflow-env-case."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-039
+
+  - id: FEAT-024
+    type: feature
+    title: Refusal of ambiguous YAML in plant guard
+    status: implemented
+    release: v0.8.2
+    description: "ambiguous_char, unreadable_key, NodeBudget.tagged and .recursive, and has_case_variant_of in src/guard.rs; planted controls workflow-line-separator, workflow-yaml-tag, matrix-key-case, matrix-key-expression."
+    fields:
+      phase: phase-2
+    links:
+      - type: satisfies
+        target: REQ-040
+
   - id: FEAT-021
     type: feature
     title: "plant relax: gate-relaxation check over a PR diff"
-    status: implemented
+    status: deprecated
     release: v0.8.0
-    description: "src/relax.rs, subcommand relax, docs/relax.md (plant docs relax), rules file plant-relax.yaml via rivet-yaml 5072986f. Planted controls on tests/fixtures/relax: relax-continue-on-error, relax-or-true, relax-required-context, relax-ledger, relax-floor, relax-rules-ledger."
+    description: "Withdrawn 2026-12-19 by owner decision (card 20261219T034821-062a6b, option drop): removed with REQ-037. Original text: src/relax.rs, subcommand relax, docs/relax.md (plant docs relax), rules file plant-relax.yaml via rivet-yaml 5072986f. Planted controls on tests/fixtures/relax: relax-continue-on-error, relax-or-true, relax-required-context, relax-ledger, relax-floor, relax-rules-ledger."
     fields:
       phase: phase-2
     links:
       - type: satisfies
         target: REQ-037
-      - type: satisfies
-        target: REQ-SEAM-RELAX

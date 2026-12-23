@@ -16,48 +16,6 @@ use std::path::Path;
 /// (control id, source file, text replaced, replacement)
 const PLANTS: &[(&str, &str, &str, &str)] = &[
     (
-        "relax-fabricated-id",
-        "tests/fixtures/relax-decided/body.txt",
-        "D-20261217-relax-guard",
-        "D-20261218-made-up",
-    ),
-    (
-        "relax-continue-on-error",
-        "tests/fixtures/relax/pr.diff",
-        "-    continue-on-error: true\n",
-        "+    continue-on-error: true\n",
-    ),
-    (
-        "relax-or-true",
-        "tests/fixtures/relax/pr.diff",
-        "+      - run: cargo kani\n",
-        "+      - run: cargo kani || true\n",
-    ),
-    (
-        "relax-required-context",
-        "tests/fixtures/relax/pr.diff",
-        "+Kani\n",
-        "-Kani\n",
-    ),
-    (
-        "relax-ledger",
-        "tests/fixtures/relax/pr.diff",
-        "-assume = \"parser-total\"\n",
-        "+assume = \"parser-total\"\n",
-    ),
-    (
-        "relax-floor",
-        "tests/fixtures/relax/pr.diff",
-        "+coverage_floor = 85\n",
-        "+coverage_floor = 75\n",
-    ),
-    (
-        "relax-rules-ledger",
-        "tests/fixtures/relax/pr.diff",
-        "-- gap 7",
-        "+- gap 7",
-    ),
-    (
         "queue-workflow-env",
         "tests/fixtures/guard-queue/.github/workflows/ci.yml",
         "name: CI\non:\n",
@@ -86,6 +44,72 @@ const PLANTS: &[(&str, &str, &str, &str)] = &[
         "tests/fixtures/guard-queue/.github/workflows/ci.yml",
         "      trusted: ${{ steps.trust.outputs.trusted }}\n",
         "      trusted: 'true'\n",
+    ),
+    (
+        "queue-permission-write",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    permissions:\n      pull-requests: read\n",
+        "    permissions:\n      pull-requests: read\n      contents: write\n",
+    ),
+    (
+        "queue-permission-extra",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    permissions:\n      pull-requests: read\n",
+        "    permissions:\n      pull-requests: read\n      id-token: write\n",
+    ),
+    (
+        "queue-permissions-missing",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    permissions:\n      pull-requests: read\n",
+        "",
+    ),
+    (
+        "queue-permissions-on-workflow",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "jobs:\n  queue-trust:\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}\n    permissions:\n      pull-requests: read\n",
+        "permissions:\n  pull-requests: read\njobs:\n  queue-trust:\n    runs-on: ${{ (github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository)) && fromJSON('[\"self-hosted\",\"linux\",\"x64\",\"light\"]') || 'ubuntu-24.04' }}\n",
+    ),
+    (
+        "queue-permissions-write-all",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    permissions:\n      pull-requests: read\n",
+        "    permissions: write-all\n",
+    ),
+    (
+        "queue-permissions-read-all",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "    permissions:\n      pull-requests: read\n",
+        "    permissions: read-all\n",
+    ),
+    (
+        "queue-workflow-env-case",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "name: CI\non:\n",
+        "name: CI\nEnv:\n  BASH_ENV: x\non:\n",
+    ),
+    (
+        "workflow-line-separator",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "  test:\n    needs: queue-trust\n",
+        "  # x\u{2028}  x: {runs-on: [self-hosted, linux], steps: [{run: 'true'}]}\n  test:\n    needs: queue-trust\n",
+    ),
+    (
+        "workflow-yaml-tag",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "  test:\n    needs: queue-trust\n",
+        "  !!null x: {runs-on: [self-hosted, linux], steps: [{run: 'true'}]}\n  test:\n    needs: queue-trust\n",
+    ),
+    (
+        "matrix-key-case",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "  test:\n    needs: queue-trust\n",
+        "  x:\n    strategy:\n      matrix: {os: [ubuntu-24.04], include: [{OS: [self-hosted, linux]}]}\n    runs-on: ${{ matrix.os }}\n    steps: [{run: 'true'}]\n  test:\n    needs: queue-trust\n",
+    ),
+    (
+        "matrix-key-expression",
+        "tests/fixtures/guard-queue/.github/workflows/ci.yml",
+        "  test:\n    needs: queue-trust\n",
+        "  x:\n    strategy:\n      matrix: {os: [ubuntu-24.04], include: [{\"${{ 'os' }}\": [self-hosted, linux]}]}\n    runs-on: ${{ matrix.os }}\n    steps: [{run: 'true'}]\n  test:\n    needs: queue-trust\n",
     ),
     (
         "trust-form-other-job",
@@ -146,6 +170,18 @@ const PLANTS: &[(&str, &str, &str, &str)] = &[
         "action.yml",
         "      if: always() && inputs.artifact != ''",
         "      if: inputs.artifact != ''",
+    ),
+    (
+        "install-runs-before-checks",
+        "action/install.sh",
+        "if ! cosign verify-blob \\\n",
+        "tar -xzf \"$work/$archive\" -C \"$work\" && \"$work/plant\" --version >/dev/null\nif ! cosign verify-blob \\\n",
+    ),
+    (
+        "install-copies-before-checks",
+        "action/install.sh",
+        "if ! cosign verify-blob \\\n",
+        "mkdir -p \"$dest/bin\" && tar -xzf \"$work/$archive\" -C \"$dest/bin\"\nif ! cosign verify-blob \\\n",
     ),
     (
         "install-wrong-identity",
