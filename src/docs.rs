@@ -63,13 +63,30 @@ planted run exits non-zero for a real reason. It FAILS when:
   - the baseline is red;
   - either run times out (a hang is not a red);
   - the command cannot start (exit 126/127 is not a red);
+  - its command was killed from outside: exit 129, 130, 137, 142, 143 or 152,
+    which is 128 + the signal;
+  - it exits 124, 125, 128 or any other code above 128 and the control sets no
+    stderr_or_stdout_matches: timeout, git, ssh and crashes end that way;
+  - the planted output has one of a fixed list of texts for a program that
+    could not run, such as \"Resource temporarily unavailable\", \"No space left
+    on device\", \"(never executed)\" or \"signal: 9, SIGKILL\", in upper or lower
+    case. When a match of stderr_or_stdout_matches begins or ends on a line with
+    such a text, that text is no obstacle anywhere in the output, nor is a text
+    that the green baseline prints too;
   - stderr_or_stdout_matches is given and the planted output does not match;
   - the plant directory is missing, or has no files and no deletes;
   - a plant or delete path escapes the root, goes through a symlink, or a
     delete names a path not in the scratch copy.
 A planted run killed by a signal is not a red either: an OOM or runner kill
-says nothing about the input. A baseline killed by a signal is red.
+says nothing about the input. A baseline killed by a signal is red. When run is
+a single command, the shell may replace itself with it, and then a crash counts
+as such a kill; write `./prog; exit $?` to get the crash as an exit code.
 baseline = false is reported as skipped, never as checked.
+A control without stderr_or_stdout_matches gets a warning on stderr: any
+ordinary non-zero exit counts as its red. plant cannot see everything that way:
+a check that ran an old build, or no test at all, or that failed to start a
+program and says so in words that are not on the list, is caught only when the
+expected output names the reason, not just the test's name.
 ";
 
 const MECHANICS: &str = "\
@@ -168,6 +185,9 @@ even when no job reads its verdict. Such a run may be for a merge commit that
 carries a fork's code; the job runs none of it (no checkout, one SHA-pinned
 action). That holds only where plant guard is a required check; otherwise
 keep the job on a hosted image.
+Make `queue-trust` itself a required check, and look at that setting by hand
+before using either form: when the job fails, GitHub skips the jobs that need
+it, and a skipped required check counts as passed. plant does not check it.
 The permissions must be the job's own: the workflow's block or none does not
 do, nor do read-all and write-all. The job's shape is checked when a job of
 the workflow uses the queue or the trust-job form. Forms and expressions are
