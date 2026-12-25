@@ -28,7 +28,16 @@ A control FAILS when:
 - the baseline is red;
 - either run times out (a hang is not a red);
 - the command cannot start (exit 126/127 is not a red);
-- the planted run is killed by a signal (an OOM or runner kill is not a red);
+- the planted run is killed by a signal (an OOM or runner kill is not a red),
+  also when a shell reports a kill from outside (exit 129, 130, 137, 142, 143
+  or 152);
+- the planted run exits 124, 125, 128 or any other code above 128, crashes
+  included, and no regex is given;
+- the planted output has one of a fixed list of texts for a program that could
+  not run (no process, no memory, no space, killed), in upper or lower case,
+  unless a match of the regex begins or ends on a line with that text (then the
+  text is excused in the whole output), or the green baseline prints the same
+  text; other wordings are not noticed;
 - the regex does not match;
 - the plant directory is missing, or has no files and no deletes (a `delete`
   file with only comments counts as empty);
@@ -58,6 +67,8 @@ of output for failures, a summary. `--format json`, `--only ID`.
 - The scratch copy has no `.git`; checks that shell out to git need extra work
   (e.g. an option to keep a shallow `.git`).
 - Exit 126/127 must not read as a red.
+- A test that fails because it could not start a process still prints its name
+  and `FAILED`: a regex on the test's name alone accepts that.
 - `baseline = false` must be reported as skipped, not silently passed.
 - A copied plant file can keep its old mtime (`std::fs::copy` on macOS), and an
   mtime-cached build such as cargo then skips it: the check runs without the

@@ -526,6 +526,304 @@ fn signal_killed_planted_run_is_fail() {
     assert_verdict(&r.control("good"), "PASS", "exited 1");
 }
 
+/// `sh -c` gets a check that says why it is red, then ends with `code`.
+fn ends_with(code: u32) -> String {
+    format!("if grep -q bad data.txt; then echo 'rule R7 violated'; exit {code}; fi")
+}
+
+const R7: &str = "stderr_or_stdout_matches = \"rule R7\"";
+
+// A shell reports a killed command as 128 + signal, so the kill never reaches
+// plant as a signal. An expected output printed before the kill changes nothing.
+// rivet: verifies REQ-041
+#[test]
+fn a_check_killed_inside_its_shell_is_fail() {
+    let f = Fixture::new("killed-inside");
+    // The bare codes first (KILL, TERM, HUP, INT, ALRM, XCPU): a shell may also
+    // print "Killed: 9", which the rule on texts catches by itself.
+    let codes = [137, 143, 129, 130, 142, 152];
+    let m: String = codes
+        .iter()
+        .map(|c| ctl(&format!("{c}"), &ends_with(*c), "plants/bad", R7))
+        .collect();
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for c in codes {
+        assert_verdict(&r.control(&format!("{c}")), "FAIL", "killed by signal");
+    }
+
+    let mut m = String::new();
+    for sig in ["KILL", "TERM"] {
+        let run = format!(
+            "if grep -q bad data.txt; then echo 'rule R7 violated'; sh -c 'kill -{sig} $$'; exit $?; fi"
+        );
+        m += &ctl(&format!("{sig}-plain"), &run, "plants/bad", "");
+        m += &ctl(&format!("{sig}-match"), &run, "plants/bad", R7);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (sig, code) in [("KILL", 137), ("TERM", 143)] {
+        for kind in ["plain", "match"] {
+            let c = r.control(&format!("{sig}-{kind}"));
+            assert_verdict(&c, "FAIL", &format!("killed by signal {}", code - 128));
+            assert_eq!(c["planted_exit"], code);
+        }
+    }
+    assert_eq!(r.code, 1);
+}
+
+// 124 (timeout(1)), 125 (timeout or docker itself failed), 128 (git: fatal), a
+// crash (134 abort, 139 segfault) and 255 (ssh) mostly mean the check did not
+// judge. Only the expected output shows that it did, as a C assert's does.
+// rivet: verifies REQ-041
+#[test]
+fn an_exit_code_that_rarely_judges_needs_the_expected_output() {
+    let f = Fixture::new("rarely-judges");
+    let codes = [124, 125, 128, 131, 134, 139, 193, 255];
+    let mut m = String::new();
+    for c in codes {
+        m += &ctl(&format!("{c}-plain"), &ends_with(c), "plants/bad", "");
+        m += &ctl(&format!("{c}-match"), &ends_with(c), "plants/bad", R7);
+    }
+    for c in [2, 101, 123] {
+        m += &ctl(&format!("{c}-plain"), &ends_with(c), "plants/bad", "");
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for c in codes {
+        assert_verdict(
+            &r.control(&format!("{c}-plain")),
+            "FAIL",
+            "stderr_or_stdout_matches",
+        );
+        assert_verdict(&r.control(&format!("{c}-match")), "PASS", "output matched");
+    }
+    for c in [2, 101, 123] {
+        assert_verdict(
+            &r.control(&format!("{c}-plain")),
+            "PASS",
+            &format!("exited {c}"),
+        );
+    }
+}
+
+// The four ways of 24 December 2026: the test's name and FAILED stand in the
+// output, but the program under test never ran.
+// rivet: verifies REQ-043
+#[test]
+fn a_red_because_a_program_could_not_start_is_fail() {
+    let f = Fixture::new("not-started");
+    let texts = [
+        "fork: Resource temporarily unavailable",
+        "Cannot allocate memory (os error 12)",
+        "Too many open files (os error 24)",
+        "No space left on device (os error 28)",
+        "Text file busy (os error 26)",
+        "could not execute process `rustc` (never executed)",
+        "x: Exec format error",
+        "Bad CPU type in executable (os error 86)",
+        "x: error while loading shared libraries: libz.so.1",
+        "dyld[7]: Library not loaded: libz.dylib",
+        "process didn't exit successfully: `x` (signal: 9, SIGKILL: kill)",
+        "process didn't exit successfully: `x` (signal: 15, SIGTERM: termination signal)",
+        "fork/exec /bin/x: resource temporarily unavailable",
+        "error: 'spawnSync /usr/bin/true EAGAIN'",
+        "write /tmp/x: no space left on device",
+        "FAIL x: signal: killed",
+        "FAIL x: signal: terminated",
+        "Command 'x' died with <Signals.SIGKILL: 9>.",
+        "Command 'x' died with <Signals.SIGTERM: 15>.",
+        "make: *** [k] Error 137",
+        "make: *** [k] Error 143",
+        "sh: line 1: 77 Killed: 9  x",
+        "sh: line 1: 77 Terminated: 15  x",
+    ];
+    let mut m = String::new();
+    for (i, t) in texts.iter().enumerate() {
+        let run = format!(
+            "if grep -q bad data.txt; then echo 'test r7 ... FAILED'; cat <<'EOF'\n{t}\nEOF\nexit 101; fi"
+        );
+        m += &ctl(&format!("{i}-plain"), &run, "plants/bad", "");
+        let failed = "stderr_or_stdout_matches = 'test r7 \\.\\.\\. FAILED'";
+        m += &ctl(&format!("{i}-match"), &run, "plants/bad", failed);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (i, t) in texts.iter().enumerate() {
+        for kind in ["plain", "match"] {
+            let c = r.control(&format!("{i}-{kind}"));
+            assert_verdict(&c, "FAIL", "could not run");
+            assert_verdict(&c, "FAIL", t);
+        }
+    }
+}
+
+// The other direction: the text is what the check looks for, or it is noise that
+// the green baseline prints too.
+// rivet: verifies REQ-043
+#[test]
+fn a_start_failure_that_is_expected_or_in_the_baseline_too_is_no_obstacle() {
+    let f = Fixture::new("start-noise");
+    let text = "log: Too many open files";
+    let expected = format!("if grep -q bad data.txt; then echo '{text}'; exit 1; fi");
+    let noise = format!("echo '{text}'; sh check.sh data");
+    // A traceback names the text twice; the expected output matches one line.
+    let twice =
+        "if grep -q bad data.txt; then echo '  raise OSError(\"No space left on device\")'; \
+                 echo 'OSError: No space left on device'; exit 1; fi";
+    // The text stands between the two ends of a match that spans lines: no excuse.
+    let across = "if grep -q bad data.txt; then echo 'test r7'; echo 'Too many open files'; \
+                  echo 'FAILED'; exit 1; fi";
+    f.manifest(
+        "m.toml",
+        &(ctl(
+            "expected",
+            &expected,
+            "plants/bad",
+            "stderr_or_stdout_matches = \"Too many open\"",
+        ) + &ctl("noise", &noise, "plants/bad", R7)
+            + &ctl(
+                "twice",
+                twice,
+                "plants/bad",
+                "stderr_or_stdout_matches = '(?m)^OSError: No space'",
+            )
+            + &ctl(
+                "across",
+                across,
+                "plants/bad",
+                "stderr_or_stdout_matches = '(?s)test r7.*FAILED'",
+            )),
+    );
+    let r = f.run_json("m.toml");
+    assert_verdict(&r.control("expected"), "PASS", "output matched");
+    assert_verdict(&r.control("noise"), "PASS", "output matched");
+    assert_verdict(&r.control("twice"), "PASS", "output matched");
+    assert_verdict(&r.control("across"), "FAIL", "could not run");
+}
+
+// Which line a text stands on, and which lines a match excuses.
+// rivet: verifies REQ-043
+#[test]
+fn a_match_excuses_the_lines_it_begins_and_ends_on_only() {
+    let f = Fixture::new("excuse-lines");
+    // id, planted output, expected output, the line reported (None: a PASS)
+    let cases = [
+        // The match ends with the line break, not on the next line.
+        (
+            "break",
+            "FAILED\\nk: Error 137",
+            "FAILED\\s+",
+            Some("k: Error 137"),
+        ),
+        (
+            "lead",
+            "k: Error 137\\nFAILED",
+            "\\s+FAILED",
+            Some("k: Error 137"),
+        ),
+        // Only one end of the match is on the line.
+        ("begin", "Killed: 9 x\\nFAILED", "(?s)9 x.*FAILED", None),
+        ("end", "FAILED\\nKilled: 9 x", "(?s)FAILED.*Killed", None),
+        // A longer number is another number.
+        ("killed", "FAILED mutants killed: 95", "FAILED\\b", None),
+        (
+            "mutants",
+            "killed: 95, survived: 5\\nFAILED",
+            "FAILED",
+            None,
+        ),
+        ("errno", "ERROR 1370 denied\\nFAILED", "FAILED", None),
+        // U+0130 is longer in lower case.
+        (
+            "unicode",
+            "\u{130}\u{130}\\nFAILED\\nx: Killed: 9 \u{130}",
+            "FAILED",
+            Some("x: Killed: 9 \u{130}"),
+        ),
+        // Two texts: the first line is reported, whatever the list's order.
+        (
+            "first",
+            "k: Error 143\\nk: No space left on device\\nFAILED",
+            "FAILED",
+            Some("k: Error 143"),
+        ),
+    ];
+    let mut m = String::new();
+    for (id, out, re, _) in cases {
+        let run = format!("if grep -q bad data.txt; then printf '{out}\\n'; exit 1; fi");
+        let extra = format!("stderr_or_stdout_matches = '{re}'");
+        m += &ctl(id, &run, "plants/bad", &extra);
+    }
+    f.manifest("m.toml", &m);
+    let r = f.run_json("m.toml");
+    for (id, _, _, line) in cases {
+        let c = r.control(id);
+        match line {
+            None => assert_verdict(&c, "PASS", "output matched"),
+            Some(l) => {
+                assert_verdict(&c, "FAIL", "could not run");
+                let reason = c["reason"].as_str().unwrap();
+                assert!(reason.ends_with(&format!(": {l}")), "{id}: {reason}");
+            }
+        }
+    }
+}
+
+// Thousands of matches on one long line took minutes, after the check had ended
+// and outside its timeout.
+// rivet: verifies REQ-043
+#[test]
+fn a_long_line_full_of_matches_is_judged_quickly() {
+    let f = Fixture::new("long-line");
+    let run = "if grep -q bad data.txt; then awk 'BEGIN { for (i = 0; i < 8000; i++) \
+               printf \"{rule:R7,status:FAILED,file:src/data.txt,line:%d,text:broken},\", i }'; \
+               exit 1; fi";
+    f.manifest(
+        "m.toml",
+        &ctl(
+            "long",
+            run,
+            "plants/bad",
+            "stderr_or_stdout_matches = 'FAILED'",
+        ),
+    );
+    let start = std::time::Instant::now();
+    let r = f.run_json("m.toml");
+    assert_verdict(&r.control("long"), "PASS", "output matched");
+    assert!(start.elapsed().as_secs() < 30, "took {:?}", start.elapsed());
+}
+
+// rivet: verifies REQ-042
+#[test]
+fn a_control_without_an_expected_output_warns_and_keeps_its_exit_code() {
+    let f = Fixture::new("no-regex");
+    f.manifest(
+        "m.toml",
+        &(ctl("vague", DATA, "plants/bad", "") + &ctl("exact", DATA, "plants/bad", R7)),
+    );
+    let r = f.run(&["m.toml"]);
+    assert_eq!(r.code, 0, "{}", r.stdout);
+    let warnings: Vec<&str> = r
+        .stderr
+        .lines()
+        .filter(|l| l.contains("stderr_or_stdout_matches"))
+        .collect();
+    assert_eq!(
+        warnings.len(),
+        1,
+        "no warning names the vague control: {}",
+        r.stderr
+    );
+    assert!(warnings[0].contains("warning") && warnings[0].contains("vague"));
+    let r = f.run(&["m.toml", "--only", "exact"]);
+    assert!(
+        !r.stderr.contains("stderr_or_stdout_matches"),
+        "{}",
+        r.stderr
+    );
+}
+
 // rivet: verifies REQ-001
 #[test]
 fn baseline_timeout_is_fail() {
@@ -872,7 +1170,7 @@ fn a_planted_suffix_file_is_planted_under_its_real_name() {
     f.manifest("m.toml", &ctl("sfx", DATA, "plants/sfx", ""));
     let r = f.run_json("m.toml");
     assert_verdict(&r.control("sfx"), "PASS", "exited 1");
-    assert!(!r.stderr.contains("warning"), "{}", r.stderr);
+    assert!(!r.stderr.contains("is named like"), "{}", r.stderr);
 }
 
 // rivet: verifies REQ-033

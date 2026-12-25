@@ -260,6 +260,30 @@ baseline = false
         "",
     ),
     (
+        "killed-as-red",
+        "src/verdict.rs",
+        "Outcome::Exited(c @ (129 | 130 | 137 | 142 | 143 | 152)) =>",
+        "Outcome::Exited(c) if *c < 0 =>",
+    ),
+    (
+        "rare-exit-as-red",
+        "src/verdict.rs",
+        "(124 | 125 | 128..)), None) = (outcome, regex)",
+        "(124 | 125 | 128..)), None) = (&Outcome::TimedOut, regex)",
+    ),
+    (
+        "not-started-as-red",
+        "src/verdict.rs",
+        "    if let Some(line) = could_not_run(regex, output, baseline) {",
+        "    if let Some(line) = could_not_run(regex, \"\", baseline) {",
+    ),
+    (
+        "vague-control-silent",
+        "src/control.rs",
+        "        .filter(|c| c.regex.is_none())",
+        "        .filter(|_| false)",
+    ),
+    (
         "red-baseline",
         "src/verdict.rs",
         "        Outcome::Exited(c) => Err(format!(
